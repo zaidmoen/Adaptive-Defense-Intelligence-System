@@ -1,11 +1,4 @@
-<div align="center">
-
-# A E G I S
-
-### Simulation · Temporal Retrieval · Performance Engineering
-
-A multi-engine research prototype for efficient recorded game simulation playback,<br/>
-exact temporal similarity retrieval and reproducible algorithm experiments.
+# AEGIS
 
 [![CI](https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System/actions/workflows/ci.yml/badge.svg)](https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
@@ -13,19 +6,138 @@ exact temporal similarity retrieval and reproducible algorithm experiments.
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-94A3B8)
 
-[Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarks](#benchmark-results) · [ChronoIndex](#chronoindex) · [Research scope](#research-scope)
+AEGIS is a game replay viewer and a collection of search experiments. I built it to explore two questions. How much of a time series can I skip while still finding the five closest matches? And how much of a recorded game do I need to reconstruct just to display one frame?
 
-</div>
+On 40 synthetic queries, **ChronoIndex cut exact distance calculations from 478,760 to 13,582 (97.16% fewer)**. All 40 queries returned the same five matches in the same order as exhaustive search.
 
----
+The replay viewer tackles the second question. In one 121-frame recording, jumping to a frame took **15.78 reconstructed entries on average**. Across all four recordings, every one of the **415 frames** matched the original.
 
-## Engineering highlights
+These benchmarks measure work and payload size. They don't measure elapsed time.
 
-| **61.49%** | **86.96%** | **97.16%** | **415 / 415** |
-| :---: | :---: | :---: | :---: |
-| Smaller replay payload | Less cold-seek reconstruction work | Fewer exact candidate verifications | Recorded frames verified |
+[Quick start](#quick-start) · [ChronoIndex](#chronoindex) · [Replay benchmarks](#replay-benchmarks) · [Pathfinding](#pathfinding) · [Architecture](#architecture) · [Verification](#verification)
 
-These are **separate, reproducible measurements**, not end-to-end speedups. The first two are best observed results across four bundled replay fixtures. The third is from a seeded synthetic temporal-retrieval workload. The fourth records lossless equality verification.
+![AEGIS replay console showing a recorded game, playback controls, timeline and event log](docs/preview.png)
+
+## Quick start
+
+### Explore a recording
+
+The bundled recordings run locally with **Node.js 22+** and npm. You can leave Python and Scala uninstalled for this part.
+
+```sh
+git clone https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System.git
+cd Adaptive-Defense-Intelligence-System/web
+npm ci
+npm run dev
+```
+
+Open the URL Vite prints. Pick a recording, pause playback and drag the timeline to inspect a frame. The telemetry panel shows the loaded payload size, the equivalent full JSON size and the time spent validating the recording.
+
+On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
+
+### Generate a replay (optional)
+
+Requires **Python 3.12+**. From the repository root:
+
+```sh
+python -m aegis.cli --scenario siege --policy selective --seed 17 --ticks 120 --output results/siege.json
+```
+
+Use **Import replay** in the console to open the generated JSON.
+
+## ChronoIndex
+
+Given a sequence of numbers and a query window, [ChronoIndex](chronoindex/src/main/scala/chronoindex/ChronoIndex.scala) finds the closest windows by squared Euclidean distance. Earlier offsets win ties.
+
+### Try a search by hand
+
+With **JDK 17** and **sbt** installed, run these commands from the repository root. The project pins sbt 1.10.7.
+
+```sh
+cd chronoindex
+sbt "Test / runMain chronoindex.Verify" "runMain chronoindex.Main"
+```
+
+The [benchmark](chronoindex/src/main/scala/chronoindex/Main.scala) checks the full ordered result for every query. To try a smaller example, save these four lines as `telemetry.txt` inside `chronoindex/`:
+
+```text
+1
+2
+1
+2
+```
+
+From that directory, search for the two closest matches to the first pair:
+
+```sh
+sbt "runMain chronoindex.Main telemetry.txt 2 1 0 2"
+```
+
+The first two result rows are `0,0` and `2,0`. Both windows contain `[1, 2]`, so both have distance zero. The query itself counts as a match.
+
+The arguments are the input file, window length, block length, zero-based query offset and number of results. Use one integer per line between −1,000,000 and 1,000,000. The window length must be between 2 and 256 and divisible by the positive block length.
+
+### How pruning works
+
+ChronoIndex splits each window into blocks and sums the values in each block. For the benchmark, this turns 32 samples into an eight-number fingerprint. The index groups those fingerprints into a tree of bounding boxes.
+
+The Cauchy–Schwarz inequality gives a lower bound on the distance to any window in a box. Once the search has five matches, it can skip an entire box if its lower bound exceeds the fifth-best distance. **Equality matters** here. A window with the same distance and an earlier offset could still change the ranking.
+
+### Search benchmark
+
+The seeded generator creates a stepped series with small random variations. Each query comes from that same series. With 12,000 samples and a window length of 32, exhaustive search checks 11,969 windows per query.
+
+| Metric | Result |
+| --- | ---: |
+| Synthetic integer samples | 12,000 |
+| Window length / fingerprint block length | 32 / 4 |
+| Queries / top-k | 40 / 5 |
+| Exhaustive exact candidate evaluations | 478,760 |
+| Indexed exact candidate evaluations | 13,582 |
+| Candidate evaluation reduction | **97.16%** |
+| Exact ranked results | Matched exhaustive baseline on all 40 queries |
+
+The count excludes index construction and lower-bound calculations. How much the index can skip depends on the data.
+
+## Replay benchmarks
+
+The encoder stores periodic snapshots and uses deltas when they save space. A Web Worker validates the whole recording before playback. When you seek, the reader starts at a checkpoint and reconstructs the requested frame. An eight-frame LRU cache keeps recently viewed frames available.
+
+### Payload size
+
+| Recorded fixture | Frames | Original bytes | Encoded bytes | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Ridge / isolated | 79 | 312,665 | 130,803 | 58.17% |
+| Ridge / periodic | 116 | 388,580 | 160,105 | 58.80% |
+| Ridge / selective | 121 | 390,529 | 157,966 | 59.55% |
+| Stress / selective | 99 | 1,006,308 | 387,494 | **61.49%** |
+
+All four serialized replays round-trip to their original data. Comparison uses compact UTF-8 JSON before HTTP compression, not total deployment size.
+
+### Jumping to a frame with an empty cache
+
+| Fixture | Eager entries | Mean cold-seek entries | Reconstruction work reduction |
+| --- | ---: | ---: | ---: |
+| Ridge / isolated | 79 | 14.89 | 81.16% |
+| Ridge / periodic | 116 | 15.47 | 86.67% |
+| Ridge / selective | 121 | 15.78 | **86.96%** |
+| Stress / selective | 99 | 16.06 | 83.78% |
+
+With the default checkpoint interval, an independent cold seek reconstructs at most 32 entries. The eight-frame LRU bounds cached reconstructed references, not total process memory. This comparison excludes parsing, checkpoint indexing and validation.
+
+[Compression methodology](docs/replay-performance-v2.md) · [Random access methodology](docs/replay-random-access-v3.md)
+
+## Pathfinding
+
+I also compared three algorithms on synthetic weighted grids. All three found routes with the same costs.
+
+| Algorithm | Expanded nodes across 40 queries |
+| --- | ---: |
+| Dijkstra | 110,568 |
+| Manhattan A* | 69,702 |
+| Landmark-enhanced A* | 69,391 |
+
+Adding landmarks saved just **311 expansions (0.45%)** over Manhattan A* across 40 queries. That count excludes the work needed to precompute the landmarks.
 
 ## Architecture
 
@@ -47,133 +159,11 @@ flowchart LR
 
 ChronoIndex and the generic navigation lab are standalone research modules; neither is connected to the recorded simulation's decision logic.
 
-| Component | Responsibilities |
-| --- | --- |
-| Simulation core | Seeded fictional game scenarios and versioned replay generation |
-| Replay engine | Adaptive lossless encoding, checkpoint indexing, lazy frame reconstruction and bounded caching |
-| Research console | Responsive playback, recorded state inspection, event log and measured payload comparison |
-| ChronoIndex | Hierarchical temporal fingerprint indexing and exact similarity retrieval in Scala |
-| Navigation research | Independent weighted tile-puzzle experiments against reference algorithms |
-| Verification | Regression tests, exhaustive retrieval baselines and automated CI |
+[Architecture notes](docs/ARCHITECTURE.md) · [Replay format](docs/REPLAY.md) · [Research design](docs/research-engines-v4.md)
 
-## Benchmark results
+## Verification
 
-### 01 / Replay compression
-
-| Recorded fixture | Frames | Original bytes | Encoded bytes | Reduction |
-| --- | ---: | ---: | ---: | ---: |
-| Ridge / isolated | 79 | 312,665 | 130,803 | 58.17% |
-| Ridge / periodic | 116 | 388,580 | 160,105 | 58.80% |
-| Ridge / selective | 121 | 390,529 | 157,966 | 59.55% |
-| Stress / selective | 99 | 1,006,308 | 387,494 | **61.49%** |
-
-All four serialized replays round-trip to their original data. Comparison uses compact UTF-8 JSON before HTTP compression, not total deployment size.
-
-### 02 / Indexed frame access
-
-| Fixture | Eager entries | Mean cold-seek entries | Reconstruction work reduction |
-| --- | ---: | ---: | ---: |
-| Ridge / isolated | 79 | 14.89 | 81.16% |
-| Ridge / periodic | 116 | 15.47 | 86.67% |
-| Ridge / selective | 121 | 15.78 | **86.96%** |
-| Stress / selective | 99 | 16.06 | 83.78% |
-
-With the default checkpoint interval, an independent cold seek reconstructs at most 32 entries. The eight-frame LRU bounds cached reconstructed references, not total process memory. This comparison excludes parsing, checkpoint indexing and validation.
-
-### 03 / ChronoIndex temporal retrieval
-
-| Metric | Result |
-| --- | ---: |
-| Synthetic integer samples | 12,000 |
-| Window length / fingerprint block length | 32 / 4 |
-| Queries / top-k | 40 / 5 |
-| Exhaustive exact candidate evaluations | 478,760 |
-| Indexed exact candidate evaluations | 13,582 |
-| Candidate evaluation reduction | **97.16%** |
-| Exact ranked results | Matched exhaustive baseline on all 40 queries |
-
-The seeded benchmark checks complete ordered result equality. Candidate counts exclude index construction and bound evaluation; they do not establish elapsed-time speedup or production-scale throughput.
-
-### 04 / Independent puzzle navigation experiment
-
-| Algorithm | Expanded nodes across 40 queries |
-| --- | ---: |
-| Dijkstra | 110,568 |
-| Manhattan A* | 69,702 |
-| Landmark-enhanced A* | 69,391 |
-
-All tested route costs matched. The landmark variant reduced expansions by only 0.45% relative to Manhattan A* on this synthetic workload (37.24% relative to Dijkstra), excluding preprocessing. This is a modest experimental result, not a claim of a universally superior algorithm.
-
-**Evidence:** [Successful Python, TypeScript and Scala CI run](https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System/actions/runs/49579313996) · [Compression methodology](docs/replay-performance-v2.md) · [Random-access methodology](docs/replay-random-access-v3.md) · [V4 research design](docs/research-engines-v4.md).
-
-## ChronoIndex
-
-ChronoIndex is an exact, ranked subsequence retrieval index implemented in Scala 2.13. Instead of Boolean keyword matching, it finds fixed-length numeric windows similar to a query window.
-
-```text
-Numeric time series
-  -> overlapping windows
-  -> block-sum fingerprints
-  -> hierarchical bounding boxes
-  -> best-first candidate pruning
-  -> exact squared-distance verification
-  -> stable top-k results
-```
-
-The block-sum lower bound follows from Cauchy-Schwarz; pruning uses a strict comparison to preserve distance ties. This is a project-specific combination of established techniques, not a verified new research algorithm. Results are ranked by squared Euclidean distance, then ascending offset.
-
-## Research console
-
-The React and PixiJS interface supports four bundled replay presets, JSON import, a cartographic viewport, frame-by-frame timeline navigation, playback speed controls, a state inspector and a recorded event log. Its telemetry panel displays actual loaded bytes, compact full-JSON bytes and worker validation time.
-
-The V4 delta playback path validates the full dataset in a worker before transferring the packed representation to a lazy reader. Full JSON imports remain supported. No Python or Scala server is needed for the bundled replay viewer.
-
-## Quick start
-
-### Run the web console
-
-Requires **Node.js 22+** and npm.
-
-```powershell
-git clone https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System.git
-cd Adaptive-Defense-Intelligence-System
-cd web
-npm.cmd ci
-npm.cmd run dev
-```
-
-Open the local URL printed by Vite (normally http://localhost:5173). On macOS and Linux, use `npm` instead of `npm.cmd`. Run the npm commands inside `web/`, where the package manifest and lockfile reside.
-
-### Generate a replay (optional)
-
-Requires **Python 3.12+**. From the repository root:
-
-```sh
-python -m aegis.cli --scenario siege --policy selective --seed 17 --ticks 120 --output results/siege.json
-```
-
-Use **Import replay** in the console to open the generated JSON.
-
-### Run ChronoIndex (optional)
-
-Requires **JDK 17** and **sbt 1.10.7**. From the repository root:
-
-```sh
-cd chronoindex
-sbt "Test / runMain chronoindex.Verify" "runMain chronoindex.Main"
-```
-
-For custom telemetry, provide a file with one bounded integer per line:
-
-```sh
-sbt "runMain chronoindex.Main telemetry.txt 32 4 0 5"
-```
-
-Arguments: file, window length, fingerprint block length, query offset, and k.
-
-## Reproduce the benchmarks
-
-From the repository root:
+Run the Python tests and navigation benchmark from the repository root with Python 3.12+.
 
 ```sh
 python -m unittest discover -v
@@ -184,12 +174,11 @@ From `web/`:
 
 ```sh
 npm ci
-node --test scripts/replay-codec.test.mjs scripts/replay-random-access.test.mjs
-npm run benchmark:replay
+npm run build
 npm run benchmark:seek
 ```
 
-The [CI workflow](.github/workflows/ci.yml) checks the Python suite, frontend build and replay benchmarks, and Scala exact retrieval verification. The linked successful run includes all three jobs.
+The build runs the replay tests and compression benchmark before compiling the console. The [CI workflow](.github/workflows/ci.yml) also runs the seek benchmark, Python checks and [Scala verification](chronoindex/src/test/scala/chronoindex/Verify.scala). See [ChronoIndex](#chronoindex) for the Scala commands.
 
 ## Repository layout
 
@@ -212,11 +201,3 @@ The current release does not include Spark/distributed analytics, a browser-inte
 ## License
 
 [MIT](LICENSE). Selected visual assets from [Kenney Tiny Battle](https://kenney.nl/assets/tiny-battle) are CC0; asset credits are retained in `web/public/assets/kenney-tiny-battle/`. Dependencies retain their own licenses.
-
----
-
-<div align="center">
-
-**AEGIS** · Research through implementation, verification and measurement.
-
-</div>
