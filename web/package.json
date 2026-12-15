@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc && vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "predev": "node scripts/replay-benchmark.mjs --prepare",
+    "prebuild": "node --test scripts/replay-codec.test.mjs && node scripts/replay-benchmark.mjs && node scripts/replay-benchmark.mjs --prepare",
+    "test:replay": "node --test scripts/replay-codec.test.mjs",
+    "benchmark:replay": "node scripts/replay-benchmark.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

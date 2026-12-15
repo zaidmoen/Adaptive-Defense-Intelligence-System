@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Battlefield from "./Battlefield";
 import { type Replay } from "./types";
 import { decodeReplay } from "./decodeReplay";
@@ -16,13 +16,13 @@ export default function App() {
   const [demo, setDemo] = useState("ridge-selective");
   const file = useRef<HTMLInputElement>(null);
   const activeLoad = useRef<AbortController | null>(null);
-  const [loadStats, setLoadStats] = useState<{ bytes: number; format: string; decodeMs: number } | null>(null);
+  const [loadStats, setLoadStats] = useState<{ bytes: number; fullBytes: number; format: string; decodeMs: number } | null>(null);
   useEffect(() => {
     activeLoad.current?.abort();
     const abort = new AbortController();
     activeLoad.current = abort;
     setPlaying(false);
-    fetch(`./replays/${demo}.json`, { signal: abort.signal })
+    fetch(`./replays-v2/${demo}.json`, { signal: abort.signal })
       .then((r) => {
         if (!r.ok) throw Error("Demo could not be loaded");
         return r.text();
@@ -59,6 +59,7 @@ export default function App() {
     activeLoad.current?.abort();
     const abort = new AbortController();
     activeLoad.current = abort;
+    setPlaying(false);
     try {
       if (f.size > 40 * 1024 * 1024) throw Error("Replay limit is 40 MB");
       const {replay: r, stats} = await decodeReplay(await f.text(), abort.signal);
@@ -74,6 +75,10 @@ export default function App() {
     }
   };
   useEffect(() => () => activeLoad.current?.abort(), []);
+  const eventIndex = useMemo(() => {
+    const events = replay?.events.filter(e => e.kind !== "fire") ?? [];
+    return { events, sorted: events.every((e, i) => i === 0 || e.tick >= events[i-1].tick) };
+  }, [replay]);
   if (!replay)
     return (
       <main className="loading">
@@ -87,10 +92,14 @@ export default function App() {
     frame.squads
       .filter((s) => s.side === side)
       .reduce((n, s) => n + s.alive.length, 0);
-  const events = replay.events
-    .filter((e) => e.tick <= frame.tick && e.kind !== "fire")
-    .slice(-7)
-    .reverse();
+  let events;
+  if (eventIndex.sorted) {
+    let lo = 0, hi = eventIndex.events.length;
+    while (lo < hi) { const mid = (lo + hi) >>> 1; if (eventIndex.events[mid].tick <= frame.tick) lo = mid + 1; else hi = mid; }
+    events = eventIndex.events.slice(Math.max(0, lo - 7), lo).reverse();
+  } else {
+    events = eventIndex.events.filter(e => e.tick <= frame.tick).slice(-7).reverse();
+  }
   return (
     <div className="shell">
       <header>
@@ -263,7 +272,11 @@ export default function App() {
               <span>SEED {replay.seed}</span>
               <span>{replay.policy.toUpperCase()}</span>
             </div>
-            {loadStats && <p className="hint">Replay engine: {loadStats.format} · {(loadStats.bytes / 1024).toFixed(1)} KiB · {loadStats.decodeMs.toFixed(1)} ms worker decode/validation</p>}
+            {loadStats && <div className="replay-metrics" aria-label="Replay performance measurements">
+              <div className="panel-title">REPLAY ENGINE V2 <span>{loadStats.format}</span></div>
+              <dl><dt>Loaded payload</dt><dd>{(loadStats.bytes / 1024).toFixed(1)} KiB</dd><dt>Compact full JSON</dt><dd>{(loadStats.fullBytes / 1024).toFixed(1)} KiB</dd><dt>Payload reduction</dt><dd>{loadStats.format === "delta v1" ? `${(100 * (1 - loadStats.bytes / loadStats.fullBytes)).toFixed(1)}%` : "—"}</dd><dt>Worker decode / validation</dt><dd>{loadStats.decodeMs.toFixed(1)} ms</dd></dl>
+              <p className="hint">Raw UTF-8 JSON, before HTTP compression. Decode excludes worker startup, transfer and rendering.</p>
+            </div>}
             <p className="hint">
               Recorded Python simulation. Policy changes load a separate run
               with the same seed.

@@ -1,5 +1,5 @@
 import type { Replay } from "./types";
-export type DecodedReplay = { replay: Replay; stats: { bytes: number; format: string; decodeMs: number } };
+export type DecodedReplay = { replay: Replay; stats: { bytes: number; fullBytes: number; format: string; decodeMs: number } };
 export function decodeReplay(text: string, signal: AbortSignal): Promise<DecodedReplay> {
   return new Promise((resolve, reject) => {
     const abortError = () => new DOMException("Replay loading cancelled", "AbortError");
