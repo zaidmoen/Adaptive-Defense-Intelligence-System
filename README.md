@@ -66,3 +66,7 @@ MIT — see [LICENSE](LICENSE). The PixiJS battlefield uses selected terrain, bu
 ## Replay engine v2
 
 The viewer loads generated checkpoint/delta replays by default; legacy JSON import remains supported. The new worker decodes and validates replay data outside the UI thread, and the renderer updates only when playback or visible controls change. The performance panel displays raw payload size, full compact JSON size and measured worker decoding time. See [reproducible storage benchmarks](docs/replay-performance-v2.md). From `web/`, run `npm run test:replay` and `npm run benchmark:replay`.
+
+## V4 research engines
+
+See [research engine design and scope](docs/research-engines-v4.md). ChronoIndex is an exact temporal similarity index in Scala; the separate puzzle-navigation lab evaluates landmark-indexed A* on generic synthetic tile puzzles. The replay codec adaptively chooses snapshots or deltas, retaining the V3 bounded-access reader. No claim of algorithmic novelty or production-scale performance is made.

@@ -18,7 +18,9 @@ export function packReplay(replay, interval = 32) {
         }
         if(Object.keys(changes).length) patches.push([j,changes]);
       }
-      entries.push({meta,patches});
+      const delta = {meta,patches}, snapshot = {snapshot:frame};
+      // Choose the smaller representation; periodic checkpoints still bound seek work.
+      entries.push(JSON.stringify(delta).length < JSON.stringify(snapshot).length ? delta : snapshot);
     }
     previous=frame;
   }
