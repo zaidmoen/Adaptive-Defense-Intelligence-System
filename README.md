@@ -1,76 +1,222 @@
-# AEGIS
-### Adaptive Defense Intelligence System
+<div align="center">
 
-A research-oriented RTS defense simulator with a Python simulation core and a React + PixiJS replay laboratory. **Exploratory prototype, not a validated new algorithm.**
+# A E G I S
 
-![AEGIS replay laboratory](docs/preview.png)
+### Simulation · Temporal Retrieval · Performance Engineering
 
-## Version 0.1
-- Seeded terrain: plains, forest, ridges and impassable barriers.
-- Four-neighbor A* with unit-class movement costs and barrier-based line of sight.
-- Individually identified soldiers organized into squads of up to 25.
-- Fictional scout, infantry and heavy profiles; simultaneous abstract combat resolution.
-- Three policies: isolated squads, periodic broadcast, selective reporting with a reserve.
-- Timestamped observations, support requests and stale-report expiry.
-- Interactive map, unit selection, vision radius, route overlays, replay timeline and decision stream.
-- Ridge (330 initial units), siege (600) and stress (1,000 total: 500 friendly + 500 hostile).
+A multi-engine research prototype for efficient recorded game simulation playback,<br/>
+exact temporal similarity retrieval and reproducible algorithm experiments.
 
-## Quick start — Windows / PowerShell
-Install Python 3.12+ and Node.js 22+ with npm. From the repository root:
+[![CI](https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System/actions/workflows/ci.yml/badge.svg)](https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
+![Scala](https://img.shields.io/badge/Scala-2.13-DC322F?logo=scala&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-94A3B8)
+
+[Quick start](#quick-start) · [Architecture](#architecture) · [Benchmarks](#benchmark-results) · [ChronoIndex](#chronoindex) · [Research scope](#research-scope)
+
+</div>
+
+---
+
+## Engineering highlights
+
+| **61.49%** | **86.96%** | **97.16%** | **415 / 415** |
+| :---: | :---: | :---: | :---: |
+| Smaller replay payload | Less cold-seek reconstruction work | Fewer exact candidate verifications | Recorded frames verified |
+
+These are **separate, reproducible measurements**, not end-to-end speedups. The first two are best observed results across four bundled replay fixtures. The third is from a seeded synthetic temporal-retrieval workload. The fourth records lossless equality verification.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    P["Python simulation"] --> J["Versioned JSON replay"]
+    J --> C["Adaptive snapshot / delta codec"]
+    C --> W["Web Worker: full validation"]
+    W --> R["Indexed lazy reader + LRU"]
+    R --> UI["React / PixiJS research console"]
+    T["Numeric telemetry file"] --> S["Scala ChronoIndex"]
+    S --> K["Exact ranked Top-K results"]
+    X["Synthetic tile puzzles"] --> N["Independent navigation lab"]
+    S --> B["Reproducible benchmarks"]
+    N --> B
+    C --> B
+    R --> B
+```
+
+ChronoIndex and the generic navigation lab are standalone research modules; neither is connected to the recorded simulation's decision logic.
+
+| Component | Responsibilities |
+| --- | --- |
+| Simulation core | Seeded fictional game scenarios and versioned replay generation |
+| Replay engine | Adaptive lossless encoding, checkpoint indexing, lazy frame reconstruction and bounded caching |
+| Research console | Responsive playback, recorded state inspection, event log and measured payload comparison |
+| ChronoIndex | Hierarchical temporal fingerprint indexing and exact similarity retrieval in Scala |
+| Navigation research | Independent weighted tile-puzzle experiments against reference algorithms |
+| Verification | Regression tests, exhaustive retrieval baselines and automated CI |
+
+## Benchmark results
+
+### 01 / Replay compression
+
+| Recorded fixture | Frames | Original bytes | Encoded bytes | Reduction |
+| --- | ---: | ---: | ---: | ---: |
+| Ridge / isolated | 79 | 312,665 | 130,803 | 58.17% |
+| Ridge / periodic | 116 | 388,580 | 160,105 | 58.80% |
+| Ridge / selective | 121 | 390,529 | 157,966 | 59.55% |
+| Stress / selective | 99 | 1,006,308 | 387,494 | **61.49%** |
+
+All four serialized replays round-trip to their original data. Comparison uses compact UTF-8 JSON before HTTP compression, not total deployment size.
+
+### 02 / Indexed frame access
+
+| Fixture | Eager entries | Mean cold-seek entries | Reconstruction work reduction |
+| --- | ---: | ---: | ---: |
+| Ridge / isolated | 79 | 14.89 | 81.16% |
+| Ridge / periodic | 116 | 15.47 | 86.67% |
+| Ridge / selective | 121 | 15.78 | **86.96%** |
+| Stress / selective | 99 | 16.06 | 83.78% |
+
+With the default checkpoint interval, an independent cold seek reconstructs at most 32 entries. The eight-frame LRU bounds cached reconstructed references, not total process memory. This comparison excludes parsing, checkpoint indexing and validation.
+
+### 03 / ChronoIndex temporal retrieval
+
+| Metric | Result |
+| --- | ---: |
+| Synthetic integer samples | 12,000 |
+| Window length / fingerprint block length | 32 / 4 |
+| Queries / top-k | 40 / 5 |
+| Exhaustive exact candidate evaluations | 478,760 |
+| Indexed exact candidate evaluations | 13,582 |
+| Candidate evaluation reduction | **97.16%** |
+| Exact ranked results | Matched exhaustive baseline on all 40 queries |
+
+The seeded benchmark checks complete ordered result equality. Candidate counts exclude index construction and bound evaluation; they do not establish elapsed-time speedup or production-scale throughput.
+
+### 04 / Independent puzzle navigation experiment
+
+| Algorithm | Expanded nodes across 40 queries |
+| --- | ---: |
+| Dijkstra | 110,568 |
+| Manhattan A* | 69,702 |
+| Landmark-enhanced A* | 69,391 |
+
+All tested route costs matched. The landmark variant reduced expansions by only 0.45% relative to Manhattan A* on this synthetic workload (37.24% relative to Dijkstra), excluding preprocessing. This is a modest experimental result, not a claim of a universally superior algorithm.
+
+**Evidence:** [Successful Python, TypeScript and Scala CI run](https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System/actions/runs/49579313996) · [Compression methodology](docs/replay-performance-v2.md) · [Random-access methodology](docs/replay-random-access-v3.md) · [V4 research design](docs/research-engines-v4.md).
+
+## ChronoIndex
+
+ChronoIndex is an exact, ranked subsequence retrieval index implemented in Scala 2.13. Instead of Boolean keyword matching, it finds fixed-length numeric windows similar to a query window.
+
+```text
+Numeric time series
+  -> overlapping windows
+  -> block-sum fingerprints
+  -> hierarchical bounding boxes
+  -> best-first candidate pruning
+  -> exact squared-distance verification
+  -> stable top-k results
+```
+
+The block-sum lower bound follows from Cauchy-Schwarz; pruning uses a strict comparison to preserve distance ties. This is a project-specific combination of established techniques, not a verified new research algorithm. Results are ranked by squared Euclidean distance, then ascending offset.
+
+## Research console
+
+The React and PixiJS interface supports four bundled replay presets, JSON import, a cartographic viewport, frame-by-frame timeline navigation, playback speed controls, a state inspector and a recorded event log. Its telemetry panel displays actual loaded bytes, compact full-JSON bytes and worker validation time.
+
+The V4 delta playback path validates the full dataset in a worker before transferring the packed representation to a lazy reader. Full JSON imports remain supported. No Python or Scala server is needed for the bundled replay viewer.
+
+## Quick start
+
+### Run the web console
+
+Requires **Node.js 22+** and npm.
 
 ```powershell
-python -m unittest discover -v
+git clone https://github.com/zaidmoen/Adaptive-Defense-Intelligence-System.git
+cd Adaptive-Defense-Intelligence-System
 cd web
 npm.cmd ci
 npm.cmd run dev
 ```
-Open the local URL printed by Vite. Four replays are bundled; **no Python server is required** to view them. `npm.cmd` also avoids PowerShell's npm.ps1 execution-policy issue.
 
-## Generate your own run
+Open the local URL printed by Vite (normally http://localhost:5173). On macOS and Linux, use `npm` instead of `npm.cmd`. Run the npm commands inside `web/`, where the package manifest and lockfile reside.
+
+### Generate a replay (optional)
+
+Requires **Python 3.12+**. From the repository root:
+
+```sh
+python -m aegis.cli --scenario siege --policy selective --seed 17 --ticks 120 --output results/siege.json
+```
+
+Use **Import replay** in the console to open the generated JSON.
+
+### Run ChronoIndex (optional)
+
+Requires **JDK 17** and **sbt 1.10.7**. From the repository root:
+
+```sh
+cd chronoindex
+sbt "Test / runMain chronoindex.Verify" "runMain chronoindex.Main"
+```
+
+For custom telemetry, provide a file with one bounded integer per line:
+
+```sh
+sbt "runMain chronoindex.Main telemetry.txt 32 4 0 5"
+```
+
+Arguments: file, window length, fingerprint block length, query offset, and k.
+
+## Reproduce the benchmarks
+
 From the repository root:
 
-```powershell
-python -m aegis.cli --scenario siege --policy selective --seed 17 --ticks 120 --output results/siege.json
-python -m aegis.benchmark --scenario stress --seeds 10
-```
-Click **Import replay** in the web interface and select `results/siege.json`. On macOS/Linux use `npm` instead of `npm.cmd`.
-
-## Production build
 ```sh
-cd web
-npm ci
-npm run build
-npm run preview
+python -m unittest discover -v
+python -m research.benchmark_navigation
 ```
 
-## Structure
-| Folder | Responsibility |
-| --- | --- |
-| `aegis/` | Simulation, observation, coordination, routing and CLI |
-| `web/src/` | React controls and PixiJS battlefield |
-| `web/public/replays/` | Reproducible example runs |
-| `tests/` | Determinism, path and state-invariant tests |
-| `docs/` | Model assumptions, research protocol and replay format |
+From `web/`:
 
-## Reading order
-`models.py` → `terrain.py` → `pathfinding.py` → `coordination.py` → `engine.py` → `cli.py`.
+```sh
+npm ci
+node --test scripts/replay-codec.test.mjs scripts/replay-random-access.test.mjs
+npm run benchmark:replay
+npm run benchmark:seek
+```
 
-## Honest scope
-Each soldier has a unique identity and alive/dead state. Movement and combat decisions are **squad-level**. The 5×5 individual soldier offsets are visual and may overlap obstacles or other formations; this release does not implement collision-free per-soldier motion. Maps stay fixed within a run. There is no trained ML policy, weapon realism, fog-of-war rendering, live browser control or measured novelty claim. The observer UI shows ground truth, but support decisions use received reports.
+The [CI workflow](.github/workflows/ci.yml) checks the Python suite, frontend build and replay benchmarks, and Scala exact retrieval verification. The linked successful run includes all three jobs.
 
-The two communicating policies also differ in dispatch rules; their comparison is a system comparison, not a controlled proof that communication alone causes a result. See [research protocol](docs/RESEARCH.md).
+## Repository layout
+
+```text
+aegis/         Python simulation and replay generation
+chronoindex/   Scala temporal similarity index and verification
+research/      Independent synthetic puzzle-navigation experiments
+web/           React / TypeScript / PixiJS console and replay codec
+tests/         Python regression tests
+docs/          Research assumptions and benchmark methodology
+.github/       Automated validation workflow
+```
+
+## Research scope
+
+AEGIS is an exploratory fictional RTS simulation and algorithm laboratory, not an operational defense system. The simulation tracks individual identities but moves and makes decisions at squad level. Formation offsets are visual, maps are fixed within a run, and the observer displays recorded ground truth. There is no trained policy or claim of weapon realism.
+
+The current release does not include Spark/distributed analytics, a browser-integrated ChronoIndex service, dynamic or hierarchical routing, or measured end-to-end FPS, heap and latency improvements. Read the [research protocol](docs/RESEARCH.md) for model assumptions and limitations.
 
 ## License
-MIT — see [LICENSE](LICENSE). The PixiJS battlefield uses selected terrain, building, vehicle, and soldier sprites from [Kenney Tiny Battle](https://kenney.nl/assets/tiny-battle). Those assets are CC0; their license and source credit are included under `web/public/assets/kenney-tiny-battle/`. External packages retain their own licenses. Web fonts are optional; system fonts work offline.
 
-## Replay engine v2
+[MIT](LICENSE). Selected visual assets from [Kenney Tiny Battle](https://kenney.nl/assets/tiny-battle) are CC0; asset credits are retained in `web/public/assets/kenney-tiny-battle/`. Dependencies retain their own licenses.
 
-The viewer loads generated checkpoint/delta replays by default; legacy JSON import remains supported. The new worker decodes and validates replay data outside the UI thread, and the renderer updates only when playback or visible controls change. The performance panel displays raw payload size, full compact JSON size and measured worker decoding time. See [reproducible storage benchmarks](docs/replay-performance-v2.md). From `web/`, run `npm run test:replay` and `npm run benchmark:replay`.
+---
 
-## V4 research engines
+<div align="center">
 
-See [research engine design and scope](docs/research-engines-v4.md). ChronoIndex is an exact temporal similarity index in Scala; the separate puzzle-navigation lab evaluates landmark-indexed A* on generic synthetic tile puzzles. The replay codec adaptively chooses snapshots or deltas, using the V3 bounded-access reader for browser playback. No claim of algorithmic novelty or production-scale performance is made.
+**AEGIS** · Research through implementation, verification and measurement.
 
-## Research console
-
-The replay workspace uses a responsive, dark analytical layout, cartographic terrain styling, frame-by-frame playback controls, an inspector and a dedicated measured payload comparison. The existing recorded data, simulation rules and replay engine are unchanged.
+</div>
