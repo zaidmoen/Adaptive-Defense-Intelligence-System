@@ -23,9 +23,9 @@ export default function Battlefield(props: Props) {
       await app.init({
         width: 1200,
         height: 800,
-        background: "#102522",
+        background: "#111b28",
         antialias: true,
-        resolution: window.devicePixelRatio || 1,
+        resolution: Math.min(2, window.devicePixelRatio || 1),
         autoDensity: true,
       });
       if (disposed) {
@@ -38,9 +38,8 @@ export default function Battlefield(props: Props) {
       app.canvas.style.objectFit = "contain";
       const assetRoot = new URL("./assets/kenney-tiny-battle/", window.location.href).href;
       const assetFiles = [
-        "grass", "grass-detail", "headquarters", "forest-tree",
-        "barrier", "heavy-ally", "infantry-ally", "scout-ally",
-        "heavy-enemy", "infantry-enemy", "scout-enemy", "forest-detail",
+        "headquarters", "heavy-ally", "infantry-ally", "scout-ally",
+        "heavy-enemy", "infantry-enemy", "scout-enemy",
       ];
       const textures: Record<string, Texture> = {};
       await Promise.all(assetFiles.map(async (name) => {
@@ -59,36 +58,15 @@ export default function Battlefield(props: Props) {
       app.stage.addChild(terrainLayer);
       props.replay.grid.forEach((row, y) =>
         row.forEach((t, x) => {
-          const tile = new Sprite(textures[t === 3 ? "barrier" : (x * 13 + y * 7) % 5 === 0 ? "grass-detail" : "grass"]);
-          tile.position.set(x * 20, y * 20);
-          tile.width = 20;
-          tile.height = 20;
-          ground.addChild(tile);
-          if (t === 3) {
-            land.rect(x * 20, y * 20, 20, 20).fill({ color: 0x253333, alpha: 0.74 });
-            land.rect(x * 20 + 1, y * 20 + 1, 18, 18)
-              .stroke({ color: 0xd0b477, alpha: 0.58, width: 1 });
-          }
-          if (t === 1) {
-            if ((x * 31 + y * 17) % 3 !== 0) {
-              const tree = new Sprite(textures[(x + y) % 2 ? "forest-tree" : "forest-detail"]);
-              tree.anchor.set(0.5, 0.68);
-              tree.position.set(x * 20 + 10, y * 20 + 10);
-              tree.scale.set(1.14);
-              tree.alpha = 0.86;
-              scenery.addChild(tree);
-            }
-          }
-          if (t === 2) {
-            land
-              .moveTo(x * 20 + 1, y * 20 + 15)
-              .lineTo(x * 20 + 5, y * 20 + 7)
-              .lineTo(x * 20 + 9, y * 20 + 13)
-              .lineTo(x * 20 + 14, y * 20 + 4)
-              .lineTo(x * 20 + 19, y * 20 + 15)
-              .closePath()
-              .fill({ color: 0x777866, alpha: 0.58 })
-              .stroke({ color: 0xc2b98d, alpha: 0.42, width: 1 });
+          const px=x*20, py=y*20;
+          const fill = t === 3 ? 0x354353 : t === 1 ? 0x203b3e : t === 2 ? 0x3e3d47 : ((x+y)%2 ? 0x142230 : 0x152433);
+          land.rect(px,py,20,20).fill({color:fill});
+          if(t===3){
+            land.rect(px+3,py+3,14,14).stroke({color:0x748195,alpha:.55,width:1});
+          } else if(t===1 && (x*31+y*17)%3!==0){
+            land.circle(px+10,py+10,3).fill({color:0x628f89,alpha:.55});
+          } else if(t===2){
+            land.moveTo(px+2,py+14).lineTo(px+8,py+6).lineTo(px+13,py+12).lineTo(px+18,py+5).stroke({color:0xa59eaf,alpha:.55,width:1});
           }
         }),
       );
@@ -96,18 +74,18 @@ export default function Battlefield(props: Props) {
         land
           .moveTo(x, 0)
           .lineTo(x, 800)
-          .stroke({ color: 0x75978b, alpha: 0.1, width: 1 });
+          .stroke({ color: 0x6887a3, alpha: 0.1, width: 1 });
       for (let y = 0; y <= 800; y += 100)
         land
           .moveTo(0, y)
           .lineTo(1200, y)
-          .stroke({ color: 0x75978b, alpha: 0.1, width: 1 });
+          .stroke({ color: 0x6887a3, alpha: 0.1, width: 1 });
       terrainLayer.cacheAsTexture(true);
       const baseX = props.replay.base[0] * 20;
       const baseY = props.replay.base[1] * 20;
       const base = new Graphics().roundRect(baseX - 23, baseY - 22, 46, 44, 7)
-        .fill({ color: 0x16352c, alpha: 0.9 })
-        .stroke({ color: 0x9bf0c9, width: 2 });
+        .fill({ color: 0x193344, alpha: 0.9 })
+        .stroke({ color: 0x7ed8ef, width: 2 });
       app.stage.addChild(base);
       const hq = new Sprite(textures.headquarters);
       hq.anchor.set(0.5);
@@ -116,7 +94,7 @@ export default function Battlefield(props: Props) {
       app.stage.addChild(hq);
       const label = new Text({
         text: "AEGIS / HQ",
-        style: { fill: 0xb5e8d7, fontSize: 13, fontFamily: "monospace" },
+        style: { fill: 0xd4eaf7, fontSize: 13, fontFamily: "monospace" },
       });
       label.position.set(
         baseX - 38,
