@@ -34,6 +34,11 @@ export type Replay = {
   events: Event[];
   profiles: Record<string, { vision: number; range: number }>;
 };
+export type ReplayTimeline = Omit<Replay, "frames"> & {
+  frameCount: number;
+  lastTick: number;
+  getFrame: (index: number) => Frame;
+};
 export function validate(value: unknown): Replay {
   const r = value as Replay;
   if (

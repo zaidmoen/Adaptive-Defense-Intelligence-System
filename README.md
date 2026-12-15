@@ -69,4 +69,4 @@ The viewer loads generated checkpoint/delta replays by default; legacy JSON impo
 
 ## V4 research engines
 
-See [research engine design and scope](docs/research-engines-v4.md). ChronoIndex is an exact temporal similarity index in Scala; the separate puzzle-navigation lab evaluates landmark-indexed A* on generic synthetic tile puzzles. The replay codec adaptively chooses snapshots or deltas, retaining the V3 bounded-access reader. No claim of algorithmic novelty or production-scale performance is made.
+See [research engine design and scope](docs/research-engines-v4.md). ChronoIndex is an exact temporal similarity index in Scala; the separate puzzle-navigation lab evaluates landmark-indexed A* on generic synthetic tile puzzles. The replay codec adaptively chooses snapshots or deltas, using the V3 bounded-access reader for browser playback. No claim of algorithmic novelty or production-scale performance is made.

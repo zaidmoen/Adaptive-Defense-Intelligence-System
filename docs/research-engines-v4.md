@@ -21,4 +21,6 @@ python -m research.benchmark_navigation
 The benchmark reports node expansion counts, excluding landmark preprocessing. Hierarchical A*, dynamic replanning and bidirectional search are future experiments, not implemented.
 
 ## Replay
-V3 random access remains a standalone API. V4 selects the smaller snapshot or delta representation between periodic checkpoints. Existing fixtures and format are compatible. Browser playback still uses eager validation; end-to-end FPS, latency and heap benchmarks remain pending.
+V4 selects the smaller snapshot or delta representation between periodic checkpoints. Existing fixtures and format are compatible. Browser playback now uses the random-access reader with an eight-frame LRU cache for delta files. Import still fully validates frames in a worker before transferring the packed representation, so this does not remove the initial validation cost. Legacy full JSON files retain their eager representation. Browser smoke tests and end-to-end FPS, latency and heap benchmarks remain pending.
+
+For a custom numeric telemetry file (one bounded integer per line), use `sbt 'runMain chronoindex.Main telemetry.txt 32 4 0 5'` to retrieve five closest windows to the first 32 samples. Results report window offset and exact squared distance.

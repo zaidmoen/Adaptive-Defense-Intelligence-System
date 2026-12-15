@@ -11,6 +11,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -v
+      - run: python -m research.benchmark_navigation
       - run: python -m aegis.cli --scenario stress --ticks 30 --output /tmp/stress.json
   visualizer:
     runs-on: ubuntu-latest
@@ -24,6 +25,8 @@ jobs:
       - run: npm ci
         working-directory: web
       - run: npm run build
+        working-directory: web
+      - run: npm run benchmark:seek
         working-directory: web
   chronoindex:
     runs-on: ubuntu-latest

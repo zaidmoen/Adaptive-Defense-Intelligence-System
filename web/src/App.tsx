@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Battlefield from "./Battlefield";
-import { type Replay } from "./types";
+import { type ReplayTimeline } from "./types";
 import { decodeReplay } from "./decodeReplay";
 
 export default function App() {
-  const [replay, setReplay] = useState<Replay | null>(null),
+  const [replay, setReplay] = useState<ReplayTimeline | null>(null),
     [error, setError] = useState("");
   const [index, setIndex] = useState(0),
     [playing, setPlaying] = useState(false),
@@ -45,7 +45,7 @@ export default function App() {
     const id = setInterval(
       () =>
         setIndex((i) => {
-          if (i >= replay.frames.length - 1) {
+          if (i >= replay.frameCount - 1) {
             setPlaying(false);
             return i;
           }
@@ -68,7 +68,7 @@ export default function App() {
       setReplay(r);
       setIndex(0);
       setPlaying(false);
-      setSelected(r.frames[0].squads[0]?.id ?? "");
+      setSelected(r.getFrame(0).squads[0]?.id ?? "");
       setError("");
     } catch (e) {
       if (!abort.signal.aborted) setError((e as Error).message);
@@ -86,7 +86,7 @@ export default function App() {
         <p>{error || "Initializing command station…"}</p>
       </main>
     );
-  const frame = replay.frames[index],
+  const frame = replay.getFrame(Math.min(index, replay.frameCount - 1)),
     squad = frame.squads.find((s) => s.id === selected);
   const count = (side: string) =>
     frame.squads
@@ -112,7 +112,7 @@ export default function App() {
         </div>
         <div className="header-right">
           <span className="status-dot" /> REPLAY LAB{" "}
-          <span className="version">v0.2</span>
+          <span className="version">v0.4</span>
         </div>
       </header>
       <div className="workspace-bar">
@@ -211,7 +211,7 @@ export default function App() {
               className="play"
               aria-label={playing ? "Pause replay" : "Play replay"}
               onClick={() => {
-                if (index === replay.frames.length - 1) setIndex(0);
+                if (index === replay.frameCount - 1) setIndex(0);
                 setPlaying(!playing);
               }}
             >
@@ -230,7 +230,7 @@ export default function App() {
               aria-label="Replay timeline"
               type="range"
               min="0"
-              max={replay.frames.length - 1}
+              max={replay.frameCount - 1}
               value={index}
               onChange={(e) => {
                 setIndex(+e.target.value);
@@ -239,7 +239,7 @@ export default function App() {
             />
             <code>
               {frame.tick.toString().padStart(3, "0")} /{" "}
-              {replay.frames.at(-1)?.tick}
+              {replay.lastTick}
             </code>
             <select
               aria-label="Replay speed"
@@ -275,7 +275,7 @@ export default function App() {
             {loadStats && <div className="replay-metrics" aria-label="Replay performance measurements">
               <div className="panel-title">REPLAY ENGINE V2 <span>{loadStats.format}</span></div>
               <dl><dt>Loaded payload</dt><dd>{(loadStats.bytes / 1024).toFixed(1)} KiB</dd><dt>Compact full JSON</dt><dd>{(loadStats.fullBytes / 1024).toFixed(1)} KiB</dd><dt>Payload reduction</dt><dd>{loadStats.format === "delta v1" ? `${(100 * (1 - loadStats.bytes / loadStats.fullBytes)).toFixed(1)}%` : "—"}</dd><dt>Worker decode / validation</dt><dd>{loadStats.decodeMs.toFixed(1)} ms</dd></dl>
-              <p className="hint">Raw UTF-8 JSON, before HTTP compression. Decode excludes worker startup, transfer and rendering.</p>
+              <p className="hint">Raw UTF-8 JSON before HTTP compression. Delta playback retains a bounded reconstructed-frame cache; import validation still decodes all frames in the worker. Decode excludes startup, transfer and rendering.</p>
             </div>}
             <p className="hint">
               Recorded Python simulation. Policy changes load a separate run
