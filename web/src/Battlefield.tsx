@@ -13,6 +13,7 @@ type Props = {
 };
 export default function Battlefield(props: Props) {
   const host = useRef<HTMLDivElement>(null);
+  const redraw = useRef<(() => void) | null>(null);
   const current = useRef(props);
   current.current = props;
   useEffect(() => {
@@ -53,7 +54,9 @@ export default function Battlefield(props: Props) {
       const ground = new Container();
       const land = new Graphics();
       const scenery = new Container();
-      app.stage.addChild(ground, land, scenery);
+      const terrainLayer = new Container();
+      terrainLayer.addChild(ground, land, scenery);
+      app.stage.addChild(terrainLayer);
       props.replay.grid.forEach((row, y) =>
         row.forEach((t, x) => {
           const tile = new Sprite(textures[t === 3 ? "barrier" : (x * 13 + y * 7) % 5 === 0 ? "grass-detail" : "grass"]);
@@ -99,6 +102,7 @@ export default function Battlefield(props: Props) {
           .moveTo(0, y)
           .lineTo(1200, y)
           .stroke({ color: 0x75978b, alpha: 0.1, width: 1 });
+      terrainLayer.cacheAsTexture(true);
       const baseX = props.replay.base[0] * 20;
       const baseY = props.replay.base[1] * 20;
       const base = new Graphics().roundRect(baseX - 23, baseY - 22, 46, 44, 7)
@@ -165,14 +169,24 @@ export default function Battlefield(props: Props) {
         if (s && Math.hypot(s.x * 20 - p.x, s.y * 20 - p.y) < 60)
           current.current.onSelect(s.id);
       });
-      app.ticker.add(() => {
+      // Index once, preserve source order even for imported replays.
+      const eventsByTick = new Map<number, { event: Replay["events"][number]; order: number }[]>();
+      props.replay.events.forEach((event, order) => {
+        const bucket = eventsByTick.get(event.tick) ?? [];
+        bucket.push({ event, order });
+        eventsByTick.set(event.tick, bucket);
+      });
+      const eventTicks = [...eventsByTick.keys()].sort((a, b) => a - b);
+      const draw = () => {
+        if (disposed || current.current.replay !== props.replay) return;
         const { frame, selected, vision, paths, intel, replay } =
           current.current;
         dynamic.clear();
         for (const s of frame.squads) {
           const members = unitSprites.get(s.id);
           if (members) {
-            for (const [id, sprite] of members) sprite.visible = false;
+            const alive = new Set(s.alive);
+            for (const [id, sprite] of members) sprite.visible = alive.has(id);
             s.alive.forEach((id) => {
               const sprite = members.get(id);
               if (!sprite) return;
@@ -213,12 +227,15 @@ export default function Battlefield(props: Props) {
             dynamic.stroke({ color: c, alpha: 0.45, width: 1.5 });
           }
         }
-        for (const e of replay.events.filter(
-          (e) => e.tick <= frame.tick && e.tick >= frame.tick - 1,
-        )) {
+        const byId = new Map(frame.squads.map(s => [s.id, s]));
+        let lo = 0, hi = eventTicks.length;
+        while (lo < hi) { const mid = (lo + hi) >>> 1; if (eventTicks[mid] < frame.tick - 1) lo = mid + 1; else hi = mid; }
+        const relevant = [];
+        for (let i = lo; i < eventTicks.length && eventTicks[i] <= frame.tick; i++) relevant.push(...eventsByTick.get(eventTicks[i])!);
+        relevant.sort((a, b) => a.order - b.order);
+        for (const {event: e} of relevant) {
           if (e.kind === "report" && !intel) continue;
-          const a = frame.squads.find((s) => s.id === e.source),
-            b = frame.squads.find((s) => s.id === e.target);
+          const a = byId.get(e.source), b = byId.get(e.target);
           if (!a || !b) continue;
           const c =
             e.kind === "report"
@@ -235,14 +252,20 @@ export default function Battlefield(props: Props) {
               width: e.kind === "support" ? 2 : 1,
             });
         }
-      });
+        app.render();
+      };
+      app.stop();
+      redraw.current = draw;
+      draw();
     };
     start().catch(console.error);
     return () => {
       disposed = true;
+      redraw.current = null;
       if (app.renderer) app.destroy(true, { children: true });
     };
   }, [props.replay]);
+  useEffect(() => { redraw.current?.(); }, [props.frame, props.selected, props.vision, props.paths, props.intel]);
   return (
     <div
       className="canvas-host"

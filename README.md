@@ -62,3 +62,7 @@ The two communicating policies also differ in dispatch rules; their comparison i
 
 ## License
 MIT — see [LICENSE](LICENSE). The PixiJS battlefield uses selected terrain, building, vehicle, and soldier sprites from [Kenney Tiny Battle](https://kenney.nl/assets/tiny-battle). Those assets are CC0; their license and source credit are included under `web/public/assets/kenney-tiny-battle/`. External packages retain their own licenses. Web fonts are optional; system fonts work offline.
+
+## Replay engine v2
+
+The viewer loads generated checkpoint/delta replays by default; legacy JSON import remains supported. The new worker decodes and validates replay data outside the UI thread, and the renderer updates only when playback or visible controls change. The performance panel displays raw payload size, full compact JSON size and measured worker decoding time. See [reproducible storage benchmarks](docs/replay-performance-v2.md). From `web/`, run `npm run test:replay` and `npm run benchmark:replay`.
