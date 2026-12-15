@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Battlefield from "./Battlefield";
-import { validate, type Replay } from "./types";
+import { type Replay } from "./types";
+import { decodeReplay } from "./decodeReplay";
 
 export default function App() {
   const [replay, setReplay] = useState<Replay | null>(null),
@@ -14,16 +15,23 @@ export default function App() {
     [intel, setIntel] = useState(true);
   const [demo, setDemo] = useState("ridge-selective");
   const file = useRef<HTMLInputElement>(null);
+  const activeLoad = useRef<AbortController | null>(null);
+  const [loadStats, setLoadStats] = useState<{ bytes: number; format: string; decodeMs: number } | null>(null);
   useEffect(() => {
+    activeLoad.current?.abort();
     const abort = new AbortController();
+    activeLoad.current = abort;
     setPlaying(false);
     fetch(`./replays/${demo}.json`, { signal: abort.signal })
       .then((r) => {
         if (!r.ok) throw Error("Demo could not be loaded");
-        return r.json();
+        return r.text();
       })
-      .then((r) => {
-        setReplay(validate(r));
+      .then((text) => decodeReplay(text, abort.signal))
+      .then(({replay: r, stats}) => {
+        if (abort.signal.aborted) return;
+        setLoadStats(stats);
+        setReplay(r);
         setIndex(0);
         setError("");
       })
@@ -48,18 +56,24 @@ export default function App() {
     return () => clearInterval(id);
   }, [playing, speed, replay]);
   const load = async (f: File) => {
+    activeLoad.current?.abort();
+    const abort = new AbortController();
+    activeLoad.current = abort;
     try {
       if (f.size > 40 * 1024 * 1024) throw Error("Replay limit is 40 MB");
-      const r = validate(JSON.parse(await f.text()));
+      const {replay: r, stats} = await decodeReplay(await f.text(), abort.signal);
+      if (abort.signal.aborted) return;
+      setLoadStats(stats);
       setReplay(r);
       setIndex(0);
       setPlaying(false);
       setSelected(r.frames[0].squads[0]?.id ?? "");
       setError("");
     } catch (e) {
-      setError((e as Error).message);
+      if (!abort.signal.aborted) setError((e as Error).message);
     }
   };
+  useEffect(() => () => activeLoad.current?.abort(), []);
   if (!replay)
     return (
       <main className="loading">
@@ -89,7 +103,7 @@ export default function App() {
         </div>
         <div className="header-right">
           <span className="status-dot" /> REPLAY LAB{" "}
-          <span className="version">v0.1</span>
+          <span className="version">v0.2</span>
         </div>
       </header>
       <div className="workspace-bar">
@@ -249,6 +263,7 @@ export default function App() {
               <span>SEED {replay.seed}</span>
               <span>{replay.policy.toUpperCase()}</span>
             </div>
+            {loadStats && <p className="hint">Replay engine: {loadStats.format} · {(loadStats.bytes / 1024).toFixed(1)} KiB · {loadStats.decodeMs.toFixed(1)} ms worker decode/validation</p>}
             <p className="hint">
               Recorded Python simulation. Policy changes load a separate run
               with the same seed.
