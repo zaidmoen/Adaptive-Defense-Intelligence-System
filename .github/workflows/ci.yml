@@ -11,6 +11,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -v
+      - run: python -m research.benchmark_navigation
       - run: python -m aegis.cli --scenario stress --ticks 30 --output /tmp/stress.json
   visualizer:
     runs-on: ubuntu-latest
@@ -25,3 +26,16 @@ jobs:
         working-directory: web
       - run: npm run build
         working-directory: web
+      - run: npm run benchmark:seek
+        working-directory: web
+  chronoindex:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: sbt/setup-sbt@v1
+      - run: sbt 'Test / runMain chronoindex.Verify' 'runMain chronoindex.Main'
+        working-directory: chronoindex

@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Application, Assets, Graphics, Container, Sprite, Text, Texture } from "pixi.js";
-import type { Replay, Frame } from "./types";
+import type { ReplayTimeline, Frame } from "./types";
 
 type Props = {
-  replay: Replay;
+  replay: ReplayTimeline;
   frame: Frame;
   selected: string;
   onSelect: (id: string) => void;
@@ -127,7 +127,7 @@ export default function Battlefield(props: Props) {
       app.stage.addChild(soldiers);
       const unitSprites = new Map<string, Map<number, Sprite>>();
       const iconName = (side: string, kind: string) => `${kind}-${side === "ally" ? "ally" : "enemy"}`;
-      for (const squad of props.replay.frames[0].squads) {
+      for (const squad of props.replay.getFrame(0).squads) {
         const members = new Map<number, Sprite>();
         for (const id of squad.alive) {
           const sprite = new Sprite(textures[iconName(squad.side, squad.kind)]);
@@ -143,7 +143,7 @@ export default function Battlefield(props: Props) {
       const labels = new Container();
       app.stage.addChild(labels);
       const tags = new Map<string, Text>();
-      for (const s of props.replay.frames[0].squads) {
+      for (const s of props.replay.getFrame(0).squads) {
         const tag = new Text({
           text: s.id,
           style: {
@@ -170,7 +170,7 @@ export default function Battlefield(props: Props) {
           current.current.onSelect(s.id);
       });
       // Index once, preserve source order even for imported replays.
-      const eventsByTick = new Map<number, { event: Replay["events"][number]; order: number }[]>();
+      const eventsByTick = new Map<number, { event: ReplayTimeline["events"][number]; order: number }[]>();
       props.replay.events.forEach((event, order) => {
         const bucket = eventsByTick.get(event.tick) ?? [];
         bucket.push({ event, order });
